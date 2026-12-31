@@ -7,7 +7,7 @@
 <meta name="description" content="הדף שדרכו נשלח חיוב מה־CRM של SunClean.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6H5VB5QyLldKH9oMFUmjxw2uWpPZETQXpCkBaDjquMs=' 'sha256-AWBYSnRNMR1jhd99G0OUuYxIF2Qpy9bgbVAgNDprHfg=' 'sha256-SUFAAN5vrV9L6V3NRhQM59WBTzdE4eztg8p8PkguHv4='; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6H5VB5QyLldKH9oMFUmjxw2uWpPZETQXpCkBaDjquMs=' 'sha256-AWBYSnRNMR1jhd99G0OUuYxIF2Qpy9bgbVAgNDprHfg=' 'sha256-+crxDM/R9bH2OEW0fMOD7WjcCU1nMAMOab+ZFPQhQLk='; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <!--
   SunClean: sending a bill from the CRM.
   The bill arrives in the part of the address after #, which a browser never sends to a server.
@@ -511,7 +511,7 @@ let file = null, raw0 = '', ways = [], way = 0;
 function read() {
   let raw = location.hash.slice(1);
   try { if (raw) sessionStorage.setItem(KEY, raw); else raw = sessionStorage.getItem(KEY) || ''; } catch (e) {}
-  if (location.hash) history.replaceState(null, '', location.pathname);
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   raw0 = raw;
   if (!raw || raw.length > 60000) return null;
   try {
@@ -558,9 +558,20 @@ const say = t => { $('say').textContent = t; };
 const canShare = f => { try { return !!(navigator.canShare && navigator.canShare({files: [f]})); } catch (e) { return false; } };
 /* nothing is ever saved on the device. A browser that cannot share a file is told so, and the same bill opens in one that can */
 const UA = navigator.userAgent, NAME = /Firefox|FxiOS/.test(UA) ? 'Firefox' : /; wv\)/.test(UA) ? 'חלון הדפדפן הפנימי' : /OPR\//.test(UA) ? 'Opera' : 'הדפדפן הזה';
+/* the same bill in Chrome. No Chrome on the phone: the page comes back here with ?here and sends from this browser */
+const toChrome = () => 'intent://' + location.host + location.pathname + '#' + raw0 + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://' + location.host + location.pathname + '?here#' + raw0) + ';end';
+/* Chrome is the one that shares for sure, so on Android the bill moves there by itself */
+const STAY = /[?&]here\b/.test(location.search), IS_CHROME = !!(navigator.userAgentData && (navigator.userAgentData.brands || []).some(b => b.brand === 'Google Chrome'));
+function moveToChrome() {
+  if (!/Android/.test(UA) || IS_CHROME || STAY) return false;
+  $('go').hidden = true; chrome(); say('השליחה נעשית בכרום.');
+  let done = false; try { done = sessionStorage.getItem('sunclean-moved') === raw0; sessionStorage.setItem('sunclean-moved', raw0); } catch (e) {}
+  if (!done && !/; wv\)/.test(UA)) location.href = toChrome();
+  return true;
+}
 function chrome() {
   if (!/Android/.test(UA)) return false;
-  const a = $('alt'); a.href = 'intent://' + location.host + location.pathname + '#' + raw0 + '#Intent;scheme=https;package=com.android.chrome;end';
+  const a = $('alt'); a.href = toChrome();
   a.textContent = 'פתיחה בכרום'; a.hidden = false; return true;
 }
 function cannot() {
@@ -589,7 +600,7 @@ $('go').onclick = async () => {
   }
 };
 
-let bill = null;
+let bill = null, moved = false;
 async function start() {
   $('go').disabled = true; $('lbl').textContent = 'מכין את ה־PDF…'; say('');
   try {
@@ -602,7 +613,7 @@ async function start() {
       {label: 'שליחה כתמונה', files: pics.map((u, i) => new File([bytes(u)], plain + (i ? '-' + (i + 1) : '') + '.jpg', {type: 'image/jpeg'}))}];
     try { way = Math.min(1, +localStorage.getItem('sunclean-way') || 0); } catch (e) { way = 0; }
     showWay(); $('go').disabled = false;
-    if (!canShare(file)) cannot();
+    if (!moved && !canShare(file)) cannot();
   } catch (e) {
     say(navigator.onLine === false ? 'אין אינטרנט כרגע.' : 'לא הצלחתי להכין את ה־PDF.'); $('lbl').textContent = 'לנסות שוב'; $('go').disabled = false;
   }
@@ -611,7 +622,7 @@ function boot() {
   file = null; $('go').hidden = false; $('alt').hidden = true; $('why').textContent = ''; bill = read();
   if (!bill) { $('bar').hidden = true; $('pages').innerHTML = '<p class="msg">אין כאן חיוב. פותחים את הדף הזה מתוך ה־CRM, בכפתור שליחה.</p>'; return; }
   $('bar').hidden = false; $('who').textContent = bill.c || 'חיוב'; $('sum').textContent = bill.z || ''; document.title = 'שליחת חיוב ל' + (bill.c || 'לקוח');
-  start();
+  start(); moved = moveToChrome(); /* moves at once, without waiting for the PDF */
 }
 /* the same tab can get another bill */
 addEventListener('hashchange', () => { if (location.hash.length > 1) boot(); });
